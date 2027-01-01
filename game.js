@@ -328,7 +328,7 @@ function header(){
  const walking=!show&&clock>=resumeAt&&!reduced;
  function sprite(img,at,index){
   if(!img.naturalWidth)return;
-  s.save();s.translate(at,ground);if(index<4)s.scale(-1,1);
+  s.save();s.translate(at,ground);if(img===dog||index<4)s.scale(-1,1);
   s.drawImage(img,index*48,0,48,48,-size/2,-size,size,size);s.restore()
  }
  const wag=reduced?0:Math.floor(clock*3)%2;
