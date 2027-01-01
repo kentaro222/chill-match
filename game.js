@@ -49,14 +49,16 @@ const faces=icons.map((icon,i)=>{
  return c.canvas
 });
 let selected=null,drag=null,cursor=-1,seen=game.version,dirty=true;
-let clock=0,chain=0,labelEnd=0,shineEnd=0,shower=-10,aurora=-12,meteorCount=0;
+let clock=0,chain=0,labelEnd=0,shineEnd=0;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 game.onMatch=n=>{
  chain=n;labelEnd=clock+2.2;shineEnd=clock+.65;
- if(reduced)return;
- if(n===3||n===4){shower=clock;meteorCount=n===3?1:14}
- if(n===5)aurora=clock;
- if(durations[n]&&n>pending){pending=n;queuedAt=clock}
+};
+game.onChainEnd=n=>{
+ labelEnd=clock+1.8;
+ if(reduced||n<2)return;
+ const level=n>=15?15:n>=10?10:n>=8?8:n;
+ queue.push({level,ready:clock+.24})
 };
 function drawBoard(){
  ctx.clearRect(0,0,640,560);
@@ -214,6 +216,7 @@ function landscapeFrame(){
  if(fade){
   // Composite the next view on an opaque sky so old silhouettes disappear.
   blend.drawImage(backdrop,0,0);
+  if(show===15)planet(blend);
   landscape(blend,(id+1)%3);
   s.globalAlpha=fade;s.drawImage(blend.canvas,0,0);s.globalAlpha=1
  }
@@ -225,31 +228,44 @@ function landscapeFrame(){
  }
  box(s,0,ground,W,9,'#090620');box(s,0,ground,W,1,'#60eeff')
 }
-// Keep one large silhouette in flight. The highest pending milestone wins.
-const durations={6:4,7:6,8:7,10:9};
-let pending=0,show=0,started=0,queuedAt=0;
+// One reward per finished chain. Shorten playback if more rewards arrive.
+const durations={2:1.25,3:.85,4:3,5:5,6:4,7:6,8:7,10:9,15:10};
+const queue=[];
+let show=0,age=0;
 function advanceWalk(dt){
- if(show&&clock-started>=durations[show])show=0;
- if(!show&&pending&&clock-queuedAt>.6){
-  show=pending;started=clock;pending=0
+ if(show){
+  age+=dt*(1+queue.length);
+  if(age>=durations[show])show=0
+ }
+ if(!show&&queue.length&&clock>=queue[0].ready){
+  show=queue.shift().level;age=0
  }
  if(clock>=stopAt){
   resumeAt=clock+3+Math.random()*4;
   stopAt=resumeAt+32+Math.random()*35
  }
- if(!reduced&&!show&&clock>=resumeAt)distance+=dt*17
+ if(!reduced&&show<6&&clock>=resumeAt)distance+=dt*17
 }
 function rewards(){
  if(reduced)return;
- const t=clock-aurora;
- if(t>=0&&t<6){
-  s.globalAlpha=Math.sin(t*pi/6);
+ if(!show||show===15)return;
+ const progress=age/durations[show];
+ if(show===2){
+  s.save();s.globalAlpha=.6*Math.sin(pi*progress);
+  const x=progress*W;
+  glow(s,x,ground,H*.23,'#9dffffaa');
+  box(s,x-26,ground,52,2,'white');s.restore();return
+ }
+ if(show===5){
+  const t=age;
+  s.globalAlpha=Math.sin(progress*pi);
   const curtain=gradient(s,0,H*.46,'#58ffd600','#58ffd673','#bb48ff00');
   for(let u=0;u<W;u+=5)box(s,u,0,5,H*(.25+.09*Math.sin(u*.04+t)+.06*Math.cos(u*.02-t)),curtain);
   s.globalAlpha=1
  }
+ const meteorCount=show===3?1:show===4?14:0;
  for(let i=0;i<meteorCount;i++){
-  const q=(clock-shower-i*.155)/.8;
+  const q=(age-i*.155)/.8;
   if(q<0||q>1)continue;
   const x=(.24+rand(i+5)*.84-.32*q)*W,y=H*(.13+rand(i+96)*.16+.36*q);
   for(let k=0;k<22;k++){
@@ -257,8 +273,8 @@ function rewards(){
   }
   s.globalAlpha=1
  }
- if(!show)return;
- const q=(clock-started)/durations[show];
+ if(show<6)return;
+ const q=progress;
  const scale=Math.min(1.5,H/172,W/295);
  s.save();s.globalAlpha=clamp(Math.min(q,1-q)*8);
  if(show===6){
@@ -310,9 +326,29 @@ function rewards(){
  }
  s.restore()
 }
+// Eclipse the sun with a ringed planet, behind the skyline.
+function planet(s){
+ const q=age/durations[15],r=Math.min(W*.208,H*.217);
+ s.save();
+ s.globalAlpha=Math.min(1,q*5,(1-q)*5);
+ s.translate(W*.5,H*(.375-.045*Math.sin(pi*q)));s.rotate(-.33);
+ glow(s,0,0,r*1.7,'#78f8ff80');
+ function rings(end){
+  for(const [k,color,width] of [[1.32,'#bd91ed',.09],[1.46,'#ffeea9',.035],[1.62,'#9efcff',.024]]){
+   s.beginPath();s.strokeStyle=color;s.lineWidth=r*width;
+   s.ellipse(0,0,k*r,k*r*.19,0,0,end);s.stroke()
+  }
+ }
+ rings(2*pi);
+ s.save();s.beginPath();s.arc(0,0,r,0,pi*2);
+ s.fillStyle=gradient(s,-r,r*2,'#9fffff','#518bcc','#7543ae','#281048','#100827');
+ s.fill();s.clip();
+ for(let j=0;j<17;j++)box(s,-r,(rand(j)*2-1)*r,2*r,1+rand(j+8)*4,'#ffe1ff22');
+ s.restore();rings(pi);s.restore()
+}
 function header(){
  s.drawImage(backdrop,0,0);
- const pulse=clamp((shineEnd-clock)/.65);
+ const pulse=reduced?0:clamp((shineEnd-clock)/.65)*.48+.52*clamp(game.combo/10);
  if(pulse)glow(s,W/2,H*.65,H*.6,'#ff80b4'+Math.round(80*pulse).toString(16).padStart(2,'0'));
  if(!reduced){
   const t=Math.floor(clock*5)/5;
@@ -322,25 +358,26 @@ function header(){
   }
   s.globalAlpha=1
  }
+ if(show===15)planet(s);
  landscapeFrame();rewards();
  const size=H<165||W<240?32:48;
  const x=Math.round(Math.max(size*1.5,W*.27));
- const walking=!show&&clock>=resumeAt&&!reduced;
+ const walking=show<6&&clock>=resumeAt&&!reduced;
  function sprite(img,at,index){
   if(!img.naturalWidth)return;
   s.save();s.translate(at,ground);if(img===dog||index<4)s.scale(-1,1);
   s.drawImage(img,index*48,0,48,48,-size/2,-size,size,size);s.restore()
  }
  const wag=reduced?0:Math.floor(clock*3)%2;
- sprite(dog,x-Math.round(size*.84),walking?Math.floor(distance/6)%2:(show?4:2)+wag);
- sprite(man,x,walking?Math.floor(distance/8)%2:show?5:2);
- if(chain>1&&clock<labelEnd){
+ sprite(dog,x-Math.round(size*.84),walking?Math.floor(distance/6)%2:(show>=6?4:2)+wag);
+ sprite(man,x,walking?Math.floor(distance/8)%2:show>=6?5:2);
+ if(chain>1&&(game.combo||clock<labelEnd)){
   const font=Math.min((W-26)/18,21,Math.max(12,H*.073));
   s.font="italic 900 "+font+"px sans-serif";s.textBaseline="top";
   s.textAlign='right';s.fillStyle=chain>=5?'#ffeb80':'#83fffa';
   s.fillText(chain+' COMBO',W-12,12);s.textAlign='left'
  }
- if(game.combo)box(s,0,H-6,W*game.grace/GRACE,2,'#ff73cf')
+ if(game.combo)box(s,0,H-6,W*game.grace/GRACE,2,game.combo>=5?'#ffe589':'#ff73cf')
 }
 function indexAt(e){
  const r=board.getBoundingClientRect(),x=Math.floor(8*(e.clientX-r.left)/r.width),y=Math.floor(7*(e.clientY-r.top)/r.height);

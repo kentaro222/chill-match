@@ -109,7 +109,9 @@ class Puzzle{
    this.grace=Math.max(0,this.grace-dt);
    if(this.grace>1e-9)return;
    this.grace=0;
+   const finalCount=this.combo;
    this.combo=0;
+   this.onChainEnd?.(finalCount);
   }
   if(this.board.some(t=>t.anim))return;
   this.active=false;

@@ -49,3 +49,11 @@ for(const ticks of [95,96]){
  assert.equal(g.grace,.8);
  settle()
 }
+// A chain must finish once, even if the following frames are idle.
+const finished=[];
+g.onChainEnd=n=>finished.push(n);
+g.combo=8;g.active=true;g.grace=.8;
+for(let i=0;i<95;i++)g.step(1/120);
+assert.deepEqual(finished,[]);
+for(let i=0;i<150;i++)g.step(1/120);
+assert.deepEqual(finished,[8]);
