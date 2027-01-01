@@ -10,13 +10,11 @@ body{margin:0;background:#0a061d;color:white;overflow:hidden;user-select:none;-w
 main{height:100vh;height:100dvh;display:flex;flex-direction:column;align-items:center;padding-bottom:max(1vh,env(safe-area-inset-bottom));background:radial-gradient(ellipse at top,#391457,transparent 80%)}
 #sky{width:100%;height:0;flex:1;image-rendering:pixelated}
 #board{display:block;max-height:71vh;touch-action:none;width:min(97vw,81vh);width:min(97vw,81dvh);aspect-ratio:8/7;height:auto;flex:none;outline-offset:2px}
-#hint{margin:0;text-align:center;letter-spacing:.09em;font-size:clamp(10px,1.55vh,14px);line-height:3;color:#bfaddf}
-@media(max-height:490px){#hint{display:none}#board{width:78dvh}}
+@media(max-height:490px){#board{width:78dvh}}
 </style>
 <main>
 <canvas id="sky" aria-label="Synth-Zooo"></canvas>
 <canvas id="board" width="640" height="560" tabindex="0" aria-label="8列7段のパズル。スワイプ、隣接する2枚をタップ、または矢印キーとEnterで交換"></canvas>
-<p id="hint">隣り合う２枚を入れ替えて、３つ揃えよう</p>
 </main>
 <script src="puzzle.js"></script>
 <script src="game.js"></script>

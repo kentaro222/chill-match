@@ -1,5 +1,5 @@
 // Board coordinates are measured in cells. All durations are seconds.
-const COLS=8, ROWS=7, N=COLS*ROWS, TYPES=6, CLEAR=.78, SWAP=.105, GRACE=.36;
+const COLS=8, ROWS=7, N=COLS*ROWS, TYPES=6, CLEAR=.78, SWAP=.105, GRACE=.8;
 const adjacent=(a,b)=>a>=0&&b>=0&&a<N&&b<N&&
  Math.abs(a%COLS-b%COLS)+Math.abs((a>>3)-(b>>3))===1;
 const cell=(type,offset=0)=>({type,offset,clear:0,dx:0,dy:0,anim:0,bounce:false});
@@ -107,7 +107,8 @@ class Puzzle{
   if(busy)return;
   if(this.combo){
    this.grace=Math.max(0,this.grace-dt);
-   if(this.grace)return;
+   if(this.grace>1e-9)return;
+   this.grace=0;
    this.combo=0;
   }
   if(this.board.some(t=>t.anim))return;

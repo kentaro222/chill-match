@@ -4,8 +4,8 @@ const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
 const g=new Puzzle(rand);
 const reset=()=>g.board.forEach((t,i)=>Object.assign(t,{type:((i>>3)+i%8)%6,clear:0,offset:0}));
 reset();assert(!g.hasMove());
-g.active=true;g.combo=1;g.grace=.36;
-for(let i=0;i<50;i++)g.step(1/120);
+g.active=true;g.combo=1;g.grace=.8;
+for(let i=0;i<96;i++)g.step(1/120);
 assert(g.shuffle>0);
 for(let i=0;i<120;i++)g.step(1/120);
 assert(g.hasMove());
@@ -38,3 +38,14 @@ for(let trial=0;trial<500;trial++){
  settle()
 }
 console.log('OK',swaps,'active swaps');
+// The next move joins the chain up to the final tick of the 800 ms window.
+for(const ticks of [95,96]){
+ reset();
+ for(const i of [0,1,10])g.board[i].type=5;
+ g.combo=1;g.active=true;g.grace=.8;
+ for(let i=0;i<ticks;i++)g.step(1/120);
+ assert(g.swap(2,10));
+ assert.equal(g.combo,ticks===95?2:1);
+ assert.equal(g.grace,.8);
+ settle()
+}

@@ -334,11 +334,9 @@ function header(){
  const wag=reduced?0:Math.floor(clock*3)%2;
  sprite(dog,x-Math.round(size*.84),walking?Math.floor(distance/6)%2:(show?4:2)+wag);
  sprite(man,x,walking?Math.floor(distance/8)%2:show?5:2);
- const font=Math.min((W-26)/18,21,Math.max(12,H*.073));
- s.font='italic 900 '+font+'px sans-serif';s.textBaseline='top';
- s.fillStyle='#fe4a9d';s.fillText('SYNTH-ZOOO',12,14);
- s.fillStyle='#fff4dc';s.fillText('SYNTH-ZOOO',12,12);
  if(chain>1&&clock<labelEnd){
+  const font=Math.min((W-26)/18,21,Math.max(12,H*.073));
+  s.font="italic 900 "+font+"px sans-serif";s.textBaseline="top";
   s.textAlign='right';s.fillStyle=chain>=5?'#ffeb80':'#83fffa';
   s.fillText(chain+' COMBO',W-12,12);s.textAlign='left'
  }
