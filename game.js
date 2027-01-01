@@ -49,16 +49,18 @@ const faces=icons.map((icon,i)=>{
  return c.canvas
 });
 let selected=null,drag=null,cursor=-1,seen=game.version,dirty=true;
-let clock=0,chain=0,labelEnd=0,shineEnd=0;
+let clock=0,chain=0,endedAt=-10,finalCount=0,shineEnd=0;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const labelTime=1.25;
 game.onMatch=n=>{
- chain=n;labelEnd=clock+2.2;shineEnd=clock+.65;
+ chain=n;shineEnd=clock+.65;
 };
 game.onChainEnd=n=>{
- labelEnd=clock+1.8;
- if(reduced||n<2)return;
+ if(n<2)return;
+ finalCount=n;endedAt=clock;
+ if(reduced)return;
  const level=n>=15?15:n>=10?10:n>=8?8:n;
- queue.push({level,ready:clock+.24})
+ queue.push({level,effect:drawReward(level),ready:clock+labelTime})
 };
 function drawBoard(){
  ctx.clearRect(0,0,640,560);
@@ -216,7 +218,7 @@ function landscapeFrame(){
  if(fade){
   // Composite the next view on an opaque sky so old silhouettes disappear.
   blend.drawImage(backdrop,0,0);
-  if(show===15)planet(blend);
+  if((effect==='planet'||effect==='eclipse'))planet(blend);
   landscape(blend,(id+1)%3);
   s.globalAlpha=fade;s.drawImage(blend.canvas,0,0);s.globalAlpha=1
  }
@@ -229,16 +231,35 @@ function landscapeFrame(){
  box(s,0,ground,W,9,'#090620');box(s,0,ground,W,1,'#60eeff')
 }
 // One reward per finished chain. Shorten playback if more rewards arrive.
-const durations={2:1.25,3:.85,4:3,5:5,6:4,7:6,8:7,10:9,15:10};
-const queue=[];
-let show=0,age=0;
+// Pick once per completed chain. Exclude both the last global draw and
+// this tier's previous draw, even when multiple rewards are waiting.
+const pools={
+ 2:['wave','sparkles','fireflies'],
+ 3:['star','fireflies','comet'],
+ 4:['shower','comet','fireworks'],
+ 5:['aurora','lanterns','fireworks'],
+ 6:['rocket','lanterns','ufo'],
+ 7:['ship','ufo','airship'],
+ 8:['whale','manta','airship'],
+ 10:['rail','manta','phoenix'],
+ 15:['planet','eclipse','phoenix']
+};
+const lengths={wave:1.25,sparkles:1.6,fireflies:2,star:.85,shower:3,comet:2.4,
+ fireworks:3.5,aurora:5,lanterns:4,rocket:4,ufo:4.5,ship:6,airship:6,
+ whale:7,manta:7,rail:9,planet:10,eclipse:9,phoenix:8};
+const lastDraw={},queue=[];
+let previous='',effect='',show=0,age=0;
+function drawReward(level){
+ const options=pools[level].filter(v=>v!==previous&&v!==lastDraw[level]);
+ return previous=lastDraw[level]=options[Math.floor(Math.random()*options.length)]
+}
 function advanceWalk(dt){
  if(show){
   age+=dt*(1+queue.length);
-  if(age>=durations[show])show=0
+  if(age>=lengths[effect]){show=0;effect=''}
  }
  if(!show&&queue.length&&clock>=queue[0].ready){
-  show=queue.shift().level;age=0
+  const entry=queue.shift();show=entry.level;effect=entry.effect;age=0
  }
  if(clock>=stopAt){
   resumeAt=clock+3+Math.random()*4;
@@ -248,22 +269,22 @@ function advanceWalk(dt){
 }
 function rewards(){
  if(reduced)return;
- if(!show||show===15)return;
- const progress=age/durations[show];
- if(show===2){
+ if(!show||(effect==='planet'||effect==='eclipse'))return;
+ const progress=age/lengths[effect];
+ if(effect==='wave'){
   s.save();s.globalAlpha=.6*Math.sin(pi*progress);
   const x=progress*W;
   glow(s,x,ground,H*.23,'#9dffffaa');
   box(s,x-26,ground,52,2,'white');s.restore();return
  }
- if(show===5){
+ if(effect==='aurora'){
   const t=age;
   s.globalAlpha=Math.sin(progress*pi);
   const curtain=gradient(s,0,H*.46,'#58ffd600','#58ffd673','#bb48ff00');
   for(let u=0;u<W;u+=5)box(s,u,0,5,H*(.25+.09*Math.sin(u*.04+t)+.06*Math.cos(u*.02-t)),curtain);
   s.globalAlpha=1
  }
- const meteorCount=show===3?1:show===4?14:0;
+ const meteorCount=effect==='star'?1:effect==='shower'?14:0;
  for(let i=0;i<meteorCount;i++){
   const q=(age-i*.155)/.8;
   if(q<0||q>1)continue;
@@ -273,17 +294,18 @@ function rewards(){
   }
   s.globalAlpha=1
  }
- if(show<6)return;
+ if(meteorCount||effect==='aurora')return;
+ if(!['rocket','rail','ship','whale'].includes(effect))return extra(progress);
  const q=progress;
  const scale=Math.min(1.5,H/172,W/295);
  s.save();s.globalAlpha=clamp(Math.min(q,1-q)*8);
- if(show===6){
+ if(effect==='rocket'){
   const x=W*(.31+.2*q*q),y=H*(.76-.84*q*q);
   s.translate(x,y);s.rotate(.22);s.scale(scale,scale);
   for(let i=0;i<54;i++)box(s,Math.sin(i+q*32)*i*.05,i,2,2,'#ffddbf83');
   glow(s,0,5,16,'#ff924cff');box(s,-1,1,3,9,'#fff5a3');
   box(s,-2,-11,5,13,'white');polygon(s,[[-3,-10],[0,-17],[3,-10]],'#ff3f70')
- }else if(show===10){
+ }else if(effect==='rail'){
   // A steam train flying without rails, ahead of a trail of stardust.
   const x=W+40*scale-q*(W+300*scale),y=H*(.48-.24*q);
   s.translate(x,y);s.rotate(Math.atan2(H*.24,W+300*scale));s.scale(scale,scale);
@@ -310,7 +332,7 @@ function rewards(){
  }else{
   s.translate(W+100*scale-q*(W+200*scale),H*(.33+.04*Math.sin(q*7)));
   s.scale(scale,scale);
-  if(show===7){
+  if(effect==='ship'){
    glow(s,0,0,77,'#78e4ff62');
    polygon(s,[[-86,0],[-42,-13],[61,-13],[87,1],[50,10],[-48,8]],'#180f36');
    box(s,-62,2,130,1,'#fc4fa7');
@@ -328,10 +350,20 @@ function rewards(){
 }
 // Eclipse the sun with a ringed planet, behind the skyline.
 function planet(s){
- const q=age/durations[15],r=Math.min(W*.208,H*.217);
+ const q=age/lengths[effect],r=Math.min(W*.208,H*.217);
  s.save();
  s.globalAlpha=Math.min(1,q*5,(1-q)*5);
  s.translate(W*.5,H*(.375-.045*Math.sin(pi*q)));s.rotate(-.33);
+ if(effect==='eclipse'){
+  glow(s,0,0,r*2,'#ffd78cdd');
+  for(let i=0;i<88;i++){
+   s.rotate(pi/44);
+   box(s,0,r,1,r*(.04+.34*rand(i)*(.7+.3*Math.sin(i+q*12))),'#ffc98496')
+  }
+  s.fillStyle='#fff2b2';s.beginPath();s.arc(0,0,r,0,2*pi);s.fill();
+  s.fillStyle='#120a2a';s.beginPath();s.arc((q-.5)*r*.23,0,r*.956,0,2*pi);s.fill();
+  s.restore();return
+ }
  glow(s,0,0,r*1.7,'#78f8ff80');
  function rings(end){
   for(const [k,color,width] of [[1.32,'#bd91ed',.09],[1.46,'#ffeea9',.035],[1.62,'#9efcff',.024]]){
@@ -346,6 +378,96 @@ function planet(s){
  for(let j=0;j<17;j++)box(s,-r,(rand(j)*2-1)*r,2*r,1+rand(j+8)*4,'#ffe1ff22');
  s.restore();rings(pi);s.restore()
 }
+function extra(q){
+ const k=Math.min(1.5,H/172,W/295);
+ s.save();s.globalAlpha=clamp(Math.min(q,1-q)*7);
+ if(effect==='sparkles'||effect==='fireflies'||effect==='lanterns'){
+  for(let i=0;i<22;i++){
+   const x=W*rand(i+54)+Math.sin(q*5+i)*8;
+   const y=effect==='lanterns'?H*(.81-q*(.44+rand(i)*.45)-rand(i)*.2):
+    H*(.78-rand(i)*.28-q*.24)+Math.cos(i+q*7)*6;
+   const r=1+rand(i+13)*2,lantern=effect==='lanterns';
+   glow(s,x,y,r*4,lantern?'#ff763ea9':'#94ffd986');
+   if(lantern){
+    box(s,x-r,y-r,2*r,3*r,'#ff8b45');box(s,x-r,y+r,2*r,r,'#fff6ac')
+   }else if(effect==='sparkles'){
+    box(s,x-3,y,7,1,'white');box(s,x,y-3,1,7,'#97ffff')
+   }else box(s,x,y,r,r,'#fffea2')
+  }
+ }else if(effect==='comet'){
+  s.translate(W+18-q*(W+155),H*(.17+q*.43));
+  for(let j=0;j<100;j++)box(s,j,-j*.23,2,2+j*.05,'rgba(121,252,255,'+(1-j/100)+')');
+  glow(s,0,0,20,'#87ffffcc');box(s,-2,-2,5,5,'#fffddd')
+ }else if(effect==='fireworks'){
+  for(let i=0;i<4;i++){
+   const t=(q-i*.18)*2.2;if(t<0||t>1)continue;
+   const r=H*.17*(1-(1-t)**3),x=W*[.24,.71,.46,.81][i],y=H*(.24+i%2*.14+t*t*.13);
+   s.globalAlpha=1-t*t;
+   for(let j=0;j<32;j++){
+    const a=j*pi/16;
+    box(s,x+Math.cos(a)*r,y+Math.sin(a)*r,2,2,['#76ffff','#ffdc76','#ffc3ed','#eeefff'][i]);
+    box(s,x+Math.cos(a)*r*.83,y+Math.sin(a)*r*.83,1,1,'white')
+   }
+  }
+ }else{
+  const x=W+96*k-q*(W+192*k);
+  s.translate(x,H*(.32+.04*Math.sin(q*pi*3)));s.scale(k,k);
+  const flap=Math.sin(pi*q*6);
+  if(effect==='ufo'){
+   glow(s,0,3,43,'#85fffba0');
+   polygon(s,[[-9,5],[9,5],[26,48],[-26,48]],'#79ffef47');
+   s.fillStyle='#94fffc';s.beginPath();s.arc(0,0,12,pi,2*pi);s.fill();
+   polygon(s,[[-30,0],[-15,-5],[15,-5],[30,0],[18,7],[-18,7]],'#301543');
+   for(let i=-3;i<=3;i++)box(s,i*6,1,3,2,'#ffe7a1')
+  }else if(effect==='airship'){
+   const ink='#240f45';
+   polygon(s,[[34,-7],[58,-22],[56,18],[32,9]],ink);
+   for(let i=0;i<3;i++){
+    s.fillStyle=[ink,'#a7459b','#ffaf6b'][i];s.beginPath();
+    s.ellipse(-5,0,50-i*2,21-i*8,0,0,pi*2);s.fill()
+   }
+   box(s,-20,20,30,8,ink);
+   for(let i=0;i<5;i++)box(s,-17+5*i,22,3,3,'#ffe39b')
+  }else if(effect==='manta'){
+   const y=34+flap*15;
+   glow(s,-12,0,55,'#67edfda6');
+   polygon(s,[[8,0],[49,3],[86,flap*8],[48,6],[8,5]],'#22184c');
+   polygon(s,[[-44,-7],[-30,-12],[4,-y],[0,-20],[25,0],[2,19],[6,y],[-29,13],[-44,8],[-37,0]],'#131743');
+   polygon(s,[[-39,7],[-12,10],[6,y],[-29,13]],'#6df6ff');
+   for(let i=0;i<15;i++)box(s,-25+rand(i+20)*37,rand(i)*15-8,2,1,'#b7faff')
+  }else if(effect==='phoenix'){
+   glow(s,0,0,70,'#ff6a33c9');
+   for(let i=-2;i<=2;i++){
+    const y=i*7+flap*8;
+    polygon(s,[[0,-6],[42,y-5],[90-Math.abs(i)*10,y*1.5],[45,y+3],[0,6]],i%2?'#ff5862':'#ffad47')
+   }
+   for(let i=0;i<6;i++){
+    const x=-23+i*6,y=-(50-i*5)*(1+.32*flap);
+    polygon(s,[[x,-2],[x+4,y*.65],[x+28,y],[x+16,y*.47],[x+10,3]],i%2?'#ff9037':'#ffe977')
+   }
+   polygon(s,[[-49,0],[-34,-10],[-21,-6],[24,0],[0,9],[-29,2]],'#fff69d');
+   box(s,-34,-6,3,2,'#8b214a')
+  }
+ }
+ s.restore()
+}
+function resultLabel(){
+ const t=(clock-endedAt)/labelTime;
+ if(finalCount<2||t<0||t>=1)return;
+ s.save();
+ s.globalAlpha=reduced?1:clamp(Math.min(t*10,(1-t)*5));
+ const h=Math.min(H*.29,W*.15,94);
+ s.translate(W/2,H*.47);
+ s.textAlign='center';s.textBaseline='middle';s.lineJoin='round';
+ const ink=finalCount>=5?'#ffe885':'#9dfaff';
+ for(const [text,size,y] of [[String(finalCount),h,-h*.12],['COMBO',h*.36,h*.54]]){
+  s.font='italic 900 '+size+'px sans-serif';
+  s.strokeStyle='#1a0b39';s.lineWidth=Math.max(3,size*.14);
+  s.strokeText(text,0,y);s.fillStyle='#ed328b';s.fillText(text,0,y+size*.05);
+  s.fillStyle=gradient(s,y-size*.25,size*.55,'#ffffff',ink);s.fillText(text,0,y)
+ }
+ s.restore()
+}
 function header(){
  s.drawImage(backdrop,0,0);
  const pulse=reduced?0:clamp((shineEnd-clock)/.65)*.48+.52*clamp(game.combo/10);
@@ -358,7 +480,7 @@ function header(){
   }
   s.globalAlpha=1
  }
- if(show===15)planet(s);
+ if((effect==='planet'||effect==='eclipse'))planet(s);
  landscapeFrame();rewards();
  const size=H<165||W<240?32:48;
  const x=Math.round(Math.max(size*1.5,W*.27));
@@ -371,7 +493,8 @@ function header(){
  const wag=reduced?0:Math.floor(clock*3)%2;
  sprite(dog,x-Math.round(size*.84),walking?Math.floor(distance/6)%2:(show>=6?4:2)+wag);
  sprite(man,x,walking?Math.floor(distance/8)%2:show>=6?5:2);
- if(chain>1&&(game.combo||clock<labelEnd)){
+ resultLabel();
+ if(chain>1&&game.combo){
   const font=Math.min((W-26)/18,21,Math.max(12,H*.073));
   s.font="italic 900 "+font+"px sans-serif";s.textBaseline="top";
   s.textAlign='right';s.fillStyle=chain>=5?'#ffeb80':'#83fffa';
