@@ -49,11 +49,11 @@ const faces=icons.map((icon,i)=>{
  return c.canvas
 });
 let selected=null,drag=null,cursor=-1,seen=game.version,dirty=true;
-let clock=0,chain=0,endedAt=-10,finalCount=0,shineEnd=0;
+let clock=0,matchedAt=-10,endedAt=-10,finalCount=0,shineEnd=0;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const labelTime=1.25;
-game.onMatch=n=>{
- chain=n;shineEnd=clock+.65;
+game.onMatch=()=>{
+ matchedAt=clock;shineEnd=clock+.65;
 };
 game.onChainEnd=n=>{
  if(n<2)return;
@@ -451,16 +451,22 @@ function extra(q){
  }
  s.restore()
 }
-function resultLabel(){
+function comboLabel(){
+ const live=game.combo>=2;
+ const count=live?game.combo:finalCount;
  const t=(clock-endedAt)/labelTime;
- if(finalCount<2||t<0||t>=1)return;
+ if(count<2||(!live&&t>=1))return;
  s.save();
- s.globalAlpha=reduced?1:clamp(Math.min(t*10,(1-t)*5));
+ s.globalAlpha=live||reduced?1:clamp((1-t)*5);
  const h=Math.min(H*.29,W*.15,94);
  s.translate(W/2,H*.47);
+ if(live&&!reduced){
+  const scale=1+.14*clamp(1-(clock-matchedAt)/.20)**2;
+  s.scale(scale,scale)
+ }
  s.textAlign='center';s.textBaseline='middle';s.lineJoin='round';
- const ink=finalCount>=5?'#ffe885':'#9dfaff';
- for(const [text,size,y] of [[String(finalCount),h,-h*.12],['COMBO',h*.36,h*.54]]){
+ const ink=count>=5?'#ffe885':'#9dfaff';
+ for(const [text,size,y] of [[String(count),h,-h*.12],['COMBO',h*.36,h*.54]]){
   s.font='italic 900 '+size+'px sans-serif';
   s.strokeStyle='#1a0b39';s.lineWidth=Math.max(3,size*.14);
   s.strokeText(text,0,y);s.fillStyle='#ed328b';s.fillText(text,0,y+size*.05);
@@ -493,13 +499,7 @@ function header(){
  const wag=reduced?0:Math.floor(clock*3)%2;
  sprite(dog,x-Math.round(size*.84),walking?Math.floor(distance/6)%2:(show>=6?4:2)+wag);
  sprite(man,x,walking?Math.floor(distance/8)%2:show>=6?5:2);
- resultLabel();
- if(chain>1&&game.combo){
-  const font=Math.min((W-26)/18,21,Math.max(12,H*.073));
-  s.font="italic 900 "+font+"px sans-serif";s.textBaseline="top";
-  s.textAlign='right';s.fillStyle=chain>=5?'#ffeb80':'#83fffa';
-  s.fillText(chain+' COMBO',W-12,12);s.textAlign='left'
- }
+ comboLabel();
  if(game.combo)box(s,0,H-6,W*game.grace/GRACE,2,game.combo>=5?'#ffe589':'#ff73cf')
 }
 function indexAt(e){
